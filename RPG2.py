@@ -256,7 +256,9 @@ def main():
             print("・ドラゴン出現フラグ: 🔒 (所持金10万円以上で開放)")
 
         if player.money >= player.target_money:
-            print(f"\n🎉 おめでとうございます！目標金額 {player.target_money:,} 円を達成しました！")
+            print(
+                f"\n🎉 おめでとうございます！目標金額 {player.target_money:,} 円を達成しました！"
+            )
 
         print("-" * 30)
         print("1: 冒険に出かける（バトル）")
