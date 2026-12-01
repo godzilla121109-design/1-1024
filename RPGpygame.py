@@ -25,7 +25,8 @@ WEAPON_SHOP = [
     {"name": "三倍の剣", "price": 200000, "atk": 90, "mult": 3},
     {"name": "五倍の剣", "price": 1000000, "atk": 150, "mult": 5},
     {"name": "七倍の剣", "price": 5000000, "atk": 230, "mult": 7},
-    {"name": "十一倍の剣", "price": 15000000, "atk": 350, "mult": 11},
+    {"name": "十一倍の剣", "price": 10000000, "atk": 350, "mult": 11},
+    {"name": "十五倍の剣", "price": 20000000, "atk": 400, "mult": 15},
 ]
 
 BG_COLOR = (24, 28, 36)
