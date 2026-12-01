@@ -7,7 +7,7 @@ import pygame
 
 SAVE_FILE = "save_data.txt"
 TARGET_MONEY = 99999999
-MAX_PLAYER_HP = 3000
+MAX_PLAYER_HP = 5000
 
 WIDTH, HEIGHT = 960, 640
 FPS = 60
