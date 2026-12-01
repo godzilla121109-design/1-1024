@@ -1,6 +1,7 @@
 import os
 import random
 import sys
+import traceback
 import pygame
 
 SAVE_FILE = "save_data.txt"
@@ -48,6 +49,7 @@ def get_japanese_font(size):
     candidates = [
         "C:/Windows/Fonts/meiryo.ttc",
         "C:/Windows/Fonts/msgothic.ttc",
+        "C:/Windows/Fonts/YuGothM.ttc",
         "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc",
         "/System/Library/Fonts/Hiragino Sans GB.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -55,8 +57,20 @@ def get_japanese_font(size):
     ]
     for path in candidates:
         if os.path.exists(path):
-            return pygame.font.Font(path, size)
-    return pygame.font.SysFont("meiryo,msgothic,hiraginosans,notosanscjkjp", size)
+            try:
+                return pygame.font.Font(path, size)
+            except Exception:
+                pass
+
+    for name in ["meiryo", "msgothic", "yugothic", "hiraginosans", "notosanscjkjp"]:
+        try:
+            f = pygame.font.SysFont(name, size)
+            if f is not None:
+                return f
+        except Exception:
+            pass
+
+    return pygame.font.Font(None, size)
 
 
 class Enemy:
@@ -152,26 +166,28 @@ class Button:
 
 
 def draw_hp_bar(surface, rect, current, maximum, font, label_prefix=""):
-    pygame.draw.rect(surface, (20, 24, 30), rect, border_radius=6)
+    bar_rect = pygame.Rect(rect)
+    pygame.draw.rect(surface, (20, 24, 30), bar_rect, border_radius=6)
     ratio = 0.0 if maximum <= 0 else max(0.0, min(1.0, current / maximum))
-    fill_w = int((rect.width - 4) * ratio)
+    fill_w = int((bar_rect.width - 4) * ratio)
     if fill_w > 0:
         bar_color = HP_GREEN if ratio > 0.35 else HP_RED
         pygame.draw.rect(
             surface,
             bar_color,
-            (rect.x + 2, rect.y + 2, fill_w, rect.height - 4),
+            (bar_rect.x + 2, bar_rect.y + 2, fill_w, bar_rect.height - 4),
             border_radius=5,
         )
-    pygame.draw.rect(surface, BORDER_COLOR, rect, width=2, border_radius=6)
+    pygame.draw.rect(surface, BORDER_COLOR, bar_rect, width=2, border_radius=6)
     txt = font.render(f"{label_prefix}HP: {max(0, current)} / {maximum}", True, TEXT_COLOR)
-    surface.blit(txt, txt.get_rect(center=rect.center))
+    surface.blit(txt, txt.get_rect(center=bar_rect.center))
 
 
 class GameApp:
 
     def __init__(self):
         pygame.init()
+        pygame.font.init()
         pygame.display.set_caption("トレジャーRPG - Pygame版")
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
@@ -278,7 +294,7 @@ class GameApp:
 
         self.battle_logs = (self.battle_logs + turn_lines)[-8:]
 
-    def draw_header_and_status(self, mouse_pos):
+    def draw_header_and_status(self):
         title = self.font_title.render("トレジャーRPG（目標: 99,999,999円）", True, ACCENT_GOLD)
         self.screen.blit(title, (36, 20))
 
@@ -320,7 +336,7 @@ class GameApp:
             self.screen.blit(clear_surf, (36, 200))
 
     def draw_menu_scene(self, mouse_pos, events):
-        self.draw_header_and_status(mouse_pos)
+        self.draw_header_and_status()
 
         btn_battle = Button((80, 260, 380, 72), "1. 冒険に出かける（バトル）", BTN_BLUE, BTN_BLUE_HOVER)
         btn_shop = Button((500, 260, 380, 72), "2. 商店（武器屋）に行く", BTN_GREEN, BTN_GREEN_HOVER)
@@ -352,7 +368,11 @@ class GameApp:
         self.screen.blit(guide, (80, 460))
 
     def draw_battle_scene(self, mouse_pos, events):
-        self.draw_header_and_status(mouse_pos)
+        self.draw_header_and_status()
+
+        if self.enemy is None:
+            self.scene = "menu"
+            return
 
         box = pygame.Rect(36, 232, WIDTH - 72, 372)
         pygame.draw.rect(self.screen, PANEL_COLOR, box, border_radius=10)
@@ -433,7 +453,7 @@ class GameApp:
                 self.scene = "menu"
 
     def draw_shop_scene(self, mouse_pos, events):
-        self.draw_header_and_status(mouse_pos)
+        self.draw_header_and_status()
 
         box = pygame.Rect(36, 232, WIDTH - 72, 372)
         pygame.draw.rect(self.screen, PANEL_COLOR, box, border_radius=10)
@@ -491,13 +511,19 @@ class GameApp:
                     pygame.quit()
                     sys.exit()
 
-            self.screen.fill(BG_COLOR)
-            if self.scene == "menu":
-                self.draw_menu_scene(mouse_pos, events)
-            elif self.scene == "battle":
-                self.draw_battle_scene(mouse_pos, events)
-            elif self.scene == "shop":
-                self.draw_shop_scene(mouse_pos, events)
+            try:
+                self.screen.fill(BG_COLOR)
+                if self.scene == "menu":
+                    self.draw_menu_scene(mouse_pos, events)
+                elif self.scene == "battle":
+                    self.draw_battle_scene(mouse_pos, events)
+                elif self.scene == "shop":
+                    self.draw_shop_scene(mouse_pos, events)
+            except Exception:
+                err_text = traceback.format_exc()
+                print(err_text)
+                self.status_message = "エラーが発生しました（ターミナルを確認してください）"
+                self.scene = "menu"
 
             pygame.display.flip()
             self.clock.tick(FPS)
