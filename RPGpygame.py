@@ -7,6 +7,7 @@ import pygame
 
 SAVE_FILE = "save_data.txt"
 TARGET_MONEY = 99999999
+MAX_PLAYER_HP = 3000
 
 WIDTH, HEIGHT = 960, 640
 FPS = 60
@@ -24,6 +25,7 @@ WEAPON_SHOP = [
     {"name": "三倍の剣", "price": 200000, "atk": 90, "mult": 3},
     {"name": "五倍の剣", "price": 1000000, "atk": 150, "mult": 5},
     {"name": "七倍の剣", "price": 5000000, "atk": 230, "mult": 7},
+    {"name": "十一倍の剣", "price": 15000000, "atk": 350, "mult": 11},
 ]
 
 BG_COLOR = (24, 28, 36)
@@ -95,7 +97,7 @@ class Player:
 
     def get_max_hp(self):
         bonus_hp = (self.money // 500) * 10
-        return min(2000, 100 + bonus_hp)
+        return min(MAX_PLAYER_HP, 100 + bonus_hp)
 
     def get_money_bonus_step(self):
         return self.money // 100000
@@ -180,7 +182,6 @@ def draw_enemy_sprite(surface, enemy_name, center_x, center_y, shake_x=0):
     cy = center_y
 
     if enemy_name == "Goblin":
-        # 耳・体・顔・目
         pygame.draw.polygon(surface, (68, 168, 78), [(cx - 48, cy - 10), (cx - 24, cy - 22), (cx - 28, cy + 4)])
         pygame.draw.polygon(surface, (68, 168, 78), [(cx + 48, cy - 10), (cx + 24, cy - 22), (cx + 28, cy + 4)])
         pygame.draw.ellipse(surface, (82, 188, 90), (cx - 28, cy - 26, 56, 54))
@@ -188,7 +189,6 @@ def draw_enemy_sprite(surface, enemy_name, center_x, center_y, shake_x=0):
         pygame.draw.circle(surface, (235, 64, 52), (cx + 9, cy - 4), 5)
         pygame.draw.line(surface, (35, 75, 40), (cx - 10, cy + 11), (cx + 10, cy + 11), 3)
     elif enemy_name == "Skelton":
-        # 頭蓋骨・眼窩・あご・肋骨
         pygame.draw.circle(surface, (226, 228, 235), (cx, cy - 16), 24)
         pygame.draw.rect(surface, (226, 228, 235), (cx - 13, cy + 2, 26, 14), border_radius=4)
         pygame.draw.circle(surface, (30, 34, 42), (cx - 9, cy - 17), 6)
@@ -197,7 +197,6 @@ def draw_enemy_sprite(surface, enemy_name, center_x, center_y, shake_x=0):
         for r_y in [cy + 20, cy + 28, cy + 36]:
             pygame.draw.rect(surface, (205, 210, 220), (cx - 18, r_y, 36, 5), border_radius=2)
     elif enemy_name == "Golem":
-        # 岩の巨体・肩・コア
         pygame.draw.rect(surface, (118, 126, 140), (cx - 38, cy - 24, 76, 66), border_radius=12)
         pygame.draw.rect(surface, (98, 106, 120), (cx - 52, cy - 16, 16, 46), border_radius=6)
         pygame.draw.rect(surface, (98, 106, 120), (cx + 36, cy - 16, 16, 46), border_radius=6)
@@ -205,7 +204,6 @@ def draw_enemy_sprite(surface, enemy_name, center_x, center_y, shake_x=0):
         pygame.draw.circle(surface, (255, 110, 80), (cx - 11, cy - 8), 4)
         pygame.draw.circle(surface, (255, 110, 80), (cx + 11, cy - 8), 4)
     else:
-        # Dragon: 翼・体・頭・角
         pygame.draw.polygon(surface, (112, 48, 184), [(cx - 24, cy - 6), (cx - 72, cy - 42), (cx - 56, cy + 16)])
         pygame.draw.polygon(surface, (112, 48, 184), [(cx + 24, cy - 6), (cx + 72, cy - 42), (cx + 56, cy + 16)])
         pygame.draw.ellipse(surface, (148, 72, 228), (cx - 34, cy - 14, 68, 54))
@@ -328,7 +326,7 @@ class GameApp:
 
         left_lines = [
             f"所持金: {self.player.money:,} 円（目標まであと {self.player.need_money:,} 円）",
-            f"最大HP: {max_hp:,} / 2,000（上限）",
+            f"最大HP: {max_hp:,} / {MAX_PLAYER_HP:,}（上限）",
             f"装備中の剣: {weapon['name']}（攻撃力: {weapon['atk']} / 報酬倍率: {weapon['mult']}倍）",
         ]
         right_lines = [
@@ -389,7 +387,6 @@ class GameApp:
         enemy = self.enemy
         weapon = self.player.current_weapon
 
-        # 敵イラストエリア
         sprite_box = pygame.Rect(60, 236, 220, 170)
         pygame.draw.rect(self.screen, (22, 26, 34), sprite_box, border_radius=8)
         pygame.draw.rect(self.screen, BORDER_COLOR, sprite_box, width=1, border_radius=8)
@@ -404,7 +401,6 @@ class GameApp:
             shake_x=shake_x,
         )
 
-        # HPバーとステータス
         self.screen.blit(
             self.font_lg.render(
                 f"敵: {enemy.name}（攻撃力: {enemy.attack} / ターン {self.turn}）",
@@ -418,7 +414,6 @@ class GameApp:
         self.screen.blit(self.font_lg.render("プレイヤー", True, TEXT_COLOR), (300, 314))
         draw_hp_bar(self.screen, (300, 348, 580, 30), self.player.current_hp, self.max_hp, self.font_sm, "自分 ")
 
-        # 戦闘ログ
         log_panel = pygame.Rect(60, 418, 820, 92)
         pygame.draw.rect(self.screen, (22, 26, 34), log_panel, border_radius=8)
         pygame.draw.rect(self.screen, BORDER_COLOR, log_panel, width=1, border_radius=8)
@@ -470,20 +465,20 @@ class GameApp:
         pygame.draw.rect(self.screen, PANEL_COLOR, box, border_radius=10)
         pygame.draw.rect(self.screen, BORDER_COLOR, box, width=2, border_radius=10)
 
-        self.screen.blit(self.font_lg.render("武器屋 - 剣を購入して装備強化", True, ACCENT_GOLD), (60, 236))
+        self.screen.blit(self.font_lg.render("武器屋 - 剣を購入して装備強化", True, ACCENT_GOLD), (60, 234))
 
         buy_buttons = []
         for i, w in enumerate(WEAPON_SHOP):
-            y = 276 + i * 44
+            y = 270 + i * 38
             owned = i <= self.player.weapon_index
             affordable = self.player.money >= w["price"]
             status = "【装備中】" if i == self.player.weapon_index else ("【所持済み】" if owned else f"{w['price']:,}円")
             row_text = f"{w['name']}  |  攻撃力: {w['atk']}  |  報酬倍率: {w['mult']}倍  |  {status}"
-            self.screen.blit(self.font_md.render(row_text, True, TEXT_COLOR), (60, y + 6))
+            self.screen.blit(self.font_md.render(row_text, True, TEXT_COLOR), (60, y + 4))
 
             can_buy = (not owned) and affordable
             btn = Button(
-                (670, y, 210, 36),
+                (670, y, 210, 32),
                 "購入して装備" if not owned else "入手済み",
                 BTN_GREEN if can_buy else BTN_GRAY,
                 BTN_GREEN_HOVER if can_buy else BTN_GRAY_HOVER,
