@@ -69,11 +69,11 @@ while True:
             sys.exit()
 
         if event.type == pygame.KEYDOWN:
-            # プレイ中の弓矢発射（コイン10枚ごとに1発ストック）
+            # プレイ中の弓矢発射（左方向へ発射）
             if game["state"] == "playing" and event.key == pygame.K_SPACE:
                 if game["arrow_count"] > 0:
                     arrow_rect = pygame.Rect(
-                        game["player"].right,
+                        game["player"].left - 24,
                         game["player"].centery - 3,
                         24,
                         6,
@@ -122,16 +122,16 @@ while True:
             game["fires"].append(fire_rect)
             game["fire_timer"] = 0
 
-        # 弓矢の移動と当たり判定
+        # 弓矢の移動と当たり判定（左方向へ移動）
         for arrow in game["arrows"][:]:
-            arrow.x += 12
+            arrow.x -= 12
             if arrow.colliderect(dragon):
                 game["dragon_hp"] = max(0, game["dragon_hp"] - game["dragon_damage"])
                 game["arrows"].remove(arrow)
                 if game["dragon_hp"] <= 0:
                     game["state"] = "victory"
                 continue
-            if arrow.left > SCREEN_WIDTH:
+            if arrow.right < 0:
                 game["arrows"].remove(arrow)
 
         # 炎の移動と当たり判定
