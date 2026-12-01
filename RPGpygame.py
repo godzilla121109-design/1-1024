@@ -10,7 +10,6 @@ TARGET_MONEY = 99999999
 WIDTH, HEIGHT = 960, 640
 FPS = 60
 
-# ==================== 敵データ ====================
 NORMAL_ENEMY_DATA = [
     ("Goblin", 30, 18, 500),
     ("Skelton", 50, 22, 1200),
@@ -18,7 +17,6 @@ NORMAL_ENEMY_DATA = [
 ]
 BOSS_ENEMY_DATA = [("Dragon", 300, 200, 10000)]
 
-# ==================== 武器データ ====================
 WEAPON_SHOP = [
     {"name": "初期の剣", "price": 0, "atk": 30, "mult": 1},
     {"name": "倍加の剣", "price": 10000, "atk": 60, "mult": 2},
@@ -27,7 +25,6 @@ WEAPON_SHOP = [
     {"name": "七倍の剣", "price": 5000000, "atk": 230, "mult": 7},
 ]
 
-# ==================== カラー定義 ====================
 BG_COLOR = (24, 28, 36)
 PANEL_COLOR = (36, 42, 54)
 BORDER_COLOR = (75, 88, 112)
@@ -45,7 +42,7 @@ BTN_GRAY_HOVER = (86, 96, 116)
 BOSS_PURPLE = (168, 85, 247)
 
 
-def get_japanese_font(size):
+def get_safe_font(size):
     candidates = [
         "C:/Windows/Fonts/meiryo.ttc",
         "C:/Windows/Fonts/msgothic.ttc",
@@ -61,16 +58,10 @@ def get_japanese_font(size):
                 return pygame.font.Font(path, size)
             except Exception:
                 pass
-
-    for name in ["meiryo", "msgothic", "yugothic", "hiraginosans", "notosanscjkjp"]:
-        try:
-            f = pygame.font.SysFont(name, size)
-            if f is not None:
-                return f
-        except Exception:
-            pass
-
-    return pygame.font.Font(None, size)
+    try:
+        return pygame.font.SysFont("meiryo,msgothic,hiraginosans,notosanscjkjp", size)
+    except Exception:
+        return pygame.font.Font(None, size)
 
 
 class Enemy:
@@ -126,10 +117,10 @@ class Player:
                     self.weapon_index = max(
                         0, min(len(WEAPON_SHOP) - 1, int(data[1]))
                     )
-                return f"セーブデータをロードしました（所持金: {self.money:,}円）"
+                return f"ロード完了（所持金: {self.money:,}円）"
             except Exception as e:
-                return f"ロード失敗のため初期化しました: {e}"
-        return "はじめからスタートします！"
+                return f"ロード失敗: {e}"
+        return "はじめからスタート！"
 
 
 class Button:
@@ -152,7 +143,7 @@ class Button:
 
         pygame.draw.rect(surface, bg, self.rect, border_radius=8)
         pygame.draw.rect(surface, BORDER_COLOR, self.rect, width=2, border_radius=8)
-        label = font.render(self.text, True, fg)
+        label = font.render(str(self.text), True, fg)
         surface.blit(label, label.get_rect(center=self.rect.center))
 
     def is_clicked(self, event):
@@ -188,40 +179,38 @@ class GameApp:
     def __init__(self):
         pygame.init()
         pygame.font.init()
-        pygame.display.set_caption("トレジャーRPG - Pygame版")
+        pygame.display.set_caption("トレジャーRPG - Pygame版 (v2)")
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
 
-        self.font_title = get_japanese_font(28)
-        self.font_lg = get_japanese_font(22)
-        self.font_md = get_japanese_font(18)
-        self.font_sm = get_japanese_font(15)
+        self.font_title = get_safe_font(28)
+        self.font_lg = get_safe_font(22)
+        self.font_md = get_safe_font(18)
+        self.font_sm = get_safe_font(15)
 
         self.player = Player()
         self.status_message = self.player.load_game()
 
-        self.scene = "menu"  # "menu", "battle", "shop"
+        self.scene = "menu"
         self.enemy = None
         self.max_hp = self.player.get_max_hp()
         self.turn = 1
         self.battle_logs = []
         self.battle_finished = False
         self.shop_message = ""
+        self.last_error = ""
 
     def start_battle(self):
         self.max_hp = self.player.get_max_hp()
         self.player.current_hp = self.max_hp
         step = self.player.get_money_bonus_step()
 
-        if self.player.money >= 100000:
-            pool = NORMAL_ENEMY_DATA + BOSS_ENEMY_DATA
-        else:
-            pool = NORMAL_ENEMY_DATA
-
+        pool = NORMAL_ENEMY_DATA + BOSS_ENEMY_DATA if self.player.money >= 100000 else NORMAL_ENEMY_DATA
         base_name, base_hp, atk, base_reward = random.choice(pool)
         self.enemy = Enemy(base_name, base_hp, atk, base_reward, step)
         self.turn = 1
         self.battle_finished = False
+        self.last_error = ""
 
         if self.enemy.name == "Dragon":
             self.battle_logs = [
@@ -245,48 +234,32 @@ class GameApp:
 
         if action == "attack":
             if enemy_action == "attack":
-                turn_lines.append(
-                    f"剣を振るったが、{self.enemy.name} の通常攻撃に押し込まれた！"
-                )
-                turn_lines.append(
-                    f"プレイヤーは {self.enemy.attack} のダメージを受けた！"
-                )
+                turn_lines.append(f"剣を振るったが、{self.enemy.name} の通常攻撃に押し込まれた！")
+                turn_lines.append(f"プレイヤーは {self.enemy.attack} のダメージを受けた！")
                 self.player.current_hp -= self.enemy.attack
             else:
-                turn_lines.append(
-                    f"{self.enemy.name} は吠えたてている！ 隙を突いて攻撃！"
-                )
-                turn_lines.append(
-                    f"{self.enemy.name} に {weapon['atk']} のダメージ！"
-                )
+                turn_lines.append(f"{self.enemy.name} は吠えたてている！ 隙を突いて攻撃！")
+                turn_lines.append(f"{self.enemy.name} に {weapon['atk']} のダメージ！")
                 self.enemy.hp -= weapon["atk"]
         elif action == "guard":
             if enemy_action == "attack":
-                turn_lines.append(
-                    f"{self.enemy.name} の通常攻撃！ たてで完全に防ぎきった！"
-                )
+                turn_lines.append(f"{self.enemy.name} の通常攻撃！ たてで完全に防ぎきった！")
             else:
-                turn_lines.append(
-                    f"{self.enemy.name} が激しく吠えたてた！ 10 のダメージ！"
-                )
+                turn_lines.append(f"{self.enemy.name} が激しく吠えたてた！ 10 のダメージ！")
                 self.player.current_hp -= 10
 
         if self.enemy.hp <= 0:
             reward = self.enemy.reward * weapon["mult"]
             self.player.money += reward
             save_msg = self.player.save_game()
-            turn_lines.append(
-                f"勝利！ {self.enemy.name} をたおし、{reward:,}円 を獲得！（{save_msg}）"
-            )
+            turn_lines.append(f"勝利！ {self.enemy.name} をたおし、{reward:,}円 を獲得！（{save_msg}）")
             self.status_message = f"{self.enemy.name} を撃破して {reward:,}円 獲得！"
             self.battle_finished = True
         elif self.player.current_hp <= 0:
             loss = min(self.player.money, self.enemy.reward * weapon["mult"])
             self.player.money -= loss
             save_msg = self.player.save_game()
-            turn_lines.append(
-                f"敗北… 罰金として {loss:,}円 を失った…（{save_msg}）"
-            )
+            turn_lines.append(f"敗北… 罰金として {loss:,}円 を失った…（{save_msg}）")
             self.status_message = f"敗北して {loss:,}円 を失いました…"
             self.battle_finished = True
         else:
@@ -315,36 +288,25 @@ class GameApp:
         right_lines = [
             f"敵補正段階: {step}段階（10万円ごとにHP+10 / 報酬+100）",
             f"ドラゴン出現: {dragon_status}",
-            f"メッセージ: {self.status_message}",
+            f"状態: {self.status_message}",
         ]
 
         for i, text in enumerate(left_lines):
-            surf = self.font_md.render(text, True, TEXT_COLOR)
-            self.screen.blit(surf, (56, 80 + i * 34))
+            self.screen.blit(self.font_md.render(text, True, TEXT_COLOR), (56, 80 + i * 34))
 
         for i, text in enumerate(right_lines):
             color = BOSS_PURPLE if (i == 1 and self.player.money >= 100000) else SUBTEXT_COLOR
-            surf = self.font_md.render(text, True, color)
-            self.screen.blit(surf, (505, 80 + i * 34))
-
-        if self.player.money >= self.player.target_money:
-            clear_surf = self.font_lg.render(
-                "🎉 目標金額 99,999,999円 達成おめでとうございます！",
-                True,
-                ACCENT_GOLD,
-            )
-            self.screen.blit(clear_surf, (36, 200))
+            self.screen.blit(self.font_md.render(text, True, color), (505, 80 + i * 34))
 
     def draw_menu_scene(self, mouse_pos, events):
         self.draw_header_and_status()
 
-        btn_battle = Button((80, 260, 380, 72), "1. 冒険に出かける（バトル）", BTN_BLUE, BTN_BLUE_HOVER)
-        btn_shop = Button((500, 260, 380, 72), "2. 商店（武器屋）に行く", BTN_GREEN, BTN_GREEN_HOVER)
-        btn_save = Button((80, 360, 380, 64), "3. セーブする", BTN_GRAY, BTN_GRAY_HOVER)
-        btn_quit = Button((500, 360, 380, 64), "4. ゲームをやめる", BTN_GRAY, BTN_GRAY_HOVER)
+        btn_battle = Button((80, 250, 380, 72), "1. 冒険に出かける（バトル）", BTN_BLUE, BTN_BLUE_HOVER)
+        btn_shop = Button((500, 250, 380, 72), "2. 商店（武器屋）に行く", BTN_GREEN, BTN_GREEN_HOVER)
+        btn_save = Button((80, 345, 380, 64), "3. セーブする", BTN_GRAY, BTN_GRAY_HOVER)
+        btn_quit = Button((500, 345, 380, 64), "4. ゲームをやめる", BTN_GRAY, BTN_GRAY_HOVER)
 
-        buttons = [btn_battle, btn_shop, btn_save, btn_quit]
-        for b in buttons:
+        for b in [btn_battle, btn_shop, btn_save, btn_quit]:
             b.draw(self.screen, self.font_lg, mouse_pos)
 
         for event in events:
@@ -360,12 +322,12 @@ class GameApp:
                 pygame.quit()
                 sys.exit()
 
-        guide = self.font_sm.render(
-            "ヒント: 敵が「吠えたてる」ターンに攻撃すると命中し、「通常攻撃」のターンに盾を使うと防げます。",
-            True,
-            SUBTEXT_COLOR,
-        )
-        self.screen.blit(guide, (80, 460))
+        if self.last_error:
+            err_box = pygame.Rect(36, 430, WIDTH - 72, 175)
+            pygame.draw.rect(self.screen, (60, 24, 28), err_box, border_radius=8)
+            pygame.draw.rect(self.screen, HP_RED, err_box, width=2, border_radius=8)
+            for i, line in enumerate(self.last_error.splitlines()[-6:]):
+                self.screen.blit(self.font_sm.render(line[:110], True, TEXT_COLOR), (48, 442 + i * 24))
 
     def draw_battle_scene(self, mouse_pos, events):
         self.draw_header_and_status()
@@ -374,63 +336,49 @@ class GameApp:
             self.scene = "menu"
             return
 
-        box = pygame.Rect(36, 232, WIDTH - 72, 372)
+        box = pygame.Rect(36, 220, WIDTH - 72, 384)
         pygame.draw.rect(self.screen, PANEL_COLOR, box, border_radius=10)
         pygame.draw.rect(self.screen, BORDER_COLOR, box, width=2, border_radius=10)
 
         enemy = self.enemy
         weapon = self.player.current_weapon
 
-        enemy_title = self.font_lg.render(
-            f"敵: {enemy.name}（通常攻撃力: {enemy.attack} / ターン {self.turn}）",
-            True,
-            BOSS_PURPLE if enemy.name == "Dragon" else TEXT_COLOR,
+        self.screen.blit(
+            self.font_lg.render(
+                f"敵: {enemy.name}（通常攻撃力: {enemy.attack} / ターン {self.turn}）",
+                True,
+                BOSS_PURPLE if enemy.name == "Dragon" else TEXT_COLOR,
+            ),
+            (60, 236),
         )
-        self.screen.blit(enemy_title, (60, 248))
-        draw_hp_bar(
-            self.screen,
-            (60, 282, 390, 32),
-            enemy.hp,
-            enemy.max_hp,
-            self.font_sm,
-            f"{enemy.name} ",
-        )
+        draw_hp_bar(self.screen, (60, 270, 390, 32), enemy.hp, enemy.max_hp, self.font_sm, f"{enemy.name} ")
 
-        player_title = self.font_lg.render("プレイヤー", True, TEXT_COLOR)
-        self.screen.blit(player_title, (490, 248))
-        draw_hp_bar(
-            self.screen,
-            (490, 282, 390, 32),
-            self.player.current_hp,
-            self.max_hp,
-            self.font_sm,
-            "自分 ",
-        )
+        self.screen.blit(self.font_lg.render("プレイヤー", True, TEXT_COLOR), (490, 236))
+        draw_hp_bar(self.screen, (490, 270, 390, 32), self.player.current_hp, self.max_hp, self.font_sm, "自分 ")
 
-        log_panel = pygame.Rect(60, 328, 820, 184)
+        log_panel = pygame.Rect(60, 316, 820, 188)
         pygame.draw.rect(self.screen, (22, 26, 34), log_panel, border_radius=8)
         pygame.draw.rect(self.screen, BORDER_COLOR, log_panel, width=1, border_radius=8)
 
         for idx, line in enumerate(self.battle_logs):
-            line_surf = self.font_sm.render(line, True, TEXT_COLOR)
-            self.screen.blit(line_surf, (74, 338 + idx * 21))
+            self.screen.blit(self.font_sm.render(str(line), True, TEXT_COLOR), (74, 326 + idx * 21))
 
         btn_atk = Button(
-            (60, 528, 260, 56),
+            (60, 524, 260, 56),
             f"1. 攻撃（{weapon['atk']}ダメ）",
             BTN_BLUE,
             BTN_BLUE_HOVER,
             enabled=not self.battle_finished,
         )
         btn_guard = Button(
-            (340, 528, 250, 56),
+            (340, 524, 250, 56),
             "2. たてでふせぐ",
             BTN_GREEN,
             BTN_GREEN_HOVER,
             enabled=not self.battle_finished,
         )
         btn_back = Button(
-            (610, 528, 270, 56),
+            (610, 524, 270, 56),
             "メニューへ戻る",
             BTN_GRAY,
             BTN_GRAY_HOVER,
@@ -455,22 +403,20 @@ class GameApp:
     def draw_shop_scene(self, mouse_pos, events):
         self.draw_header_and_status()
 
-        box = pygame.Rect(36, 232, WIDTH - 72, 372)
+        box = pygame.Rect(36, 220, WIDTH - 72, 384)
         pygame.draw.rect(self.screen, PANEL_COLOR, box, border_radius=10)
         pygame.draw.rect(self.screen, BORDER_COLOR, box, width=2, border_radius=10)
 
-        header = self.font_lg.render("武器屋 - 剣を購入して装備強化", True, ACCENT_GOLD)
-        self.screen.blit(header, (60, 246))
+        self.screen.blit(self.font_lg.render("武器屋 - 剣を購入して装備強化", True, ACCENT_GOLD), (60, 236))
 
         buy_buttons = []
         for i, w in enumerate(WEAPON_SHOP):
-            y = 286 + i * 44
+            y = 276 + i * 44
             owned = i <= self.player.weapon_index
             affordable = self.player.money >= w["price"]
             status = "【装備中】" if i == self.player.weapon_index else ("【所持済み】" if owned else f"{w['price']:,}円")
             row_text = f"{w['name']}  |  攻撃力: {w['atk']}  |  報酬倍率: {w['mult']}倍  |  {status}"
-            row_surf = self.font_md.render(row_text, True, TEXT_COLOR)
-            self.screen.blit(row_surf, (60, y + 6))
+            self.screen.blit(self.font_md.render(row_text, True, TEXT_COLOR), (60, y + 6))
 
             can_buy = (not owned) and affordable
             btn = Button(
@@ -484,10 +430,9 @@ class GameApp:
             buy_buttons.append((i, w, btn))
 
         if self.shop_message:
-            msg_surf = self.font_sm.render(self.shop_message, True, ACCENT_GOLD)
-            self.screen.blit(msg_surf, (60, 514))
+            self.screen.blit(self.font_sm.render(self.shop_message, True, ACCENT_GOLD), (60, 504))
 
-        btn_exit = Button((670, 542, 210, 46), "0. 商店を出る", BTN_GRAY, BTN_GRAY_HOVER)
+        btn_exit = Button((670, 536, 210, 46), "0. 商店を出る", BTN_GRAY, BTN_GRAY_HOVER)
         btn_exit.draw(self.screen, self.font_md, mouse_pos)
 
         for event in events:
@@ -520,9 +465,9 @@ class GameApp:
                 elif self.scene == "shop":
                     self.draw_shop_scene(mouse_pos, events)
             except Exception:
-                err_text = traceback.format_exc()
-                print(err_text)
-                self.status_message = "エラーが発生しました（ターミナルを確認してください）"
+                self.last_error = traceback.format_exc()
+                print(self.last_error)
+                self.status_message = "エラーが発生したためメニューに戻りました"
                 self.scene = "menu"
 
             pygame.display.flip()
