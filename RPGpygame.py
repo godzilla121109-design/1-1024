@@ -1,3 +1,4 @@
+import math
 import os
 import random
 import sys
@@ -174,12 +175,53 @@ def draw_hp_bar(surface, rect, current, maximum, font, label_prefix=""):
     surface.blit(txt, txt.get_rect(center=bar_rect.center))
 
 
+def draw_enemy_sprite(surface, enemy_name, center_x, center_y, shake_x=0):
+    cx = center_x + shake_x
+    cy = center_y
+
+    if enemy_name == "Goblin":
+        # 耳・体・顔・目
+        pygame.draw.polygon(surface, (68, 168, 78), [(cx - 48, cy - 10), (cx - 24, cy - 22), (cx - 28, cy + 4)])
+        pygame.draw.polygon(surface, (68, 168, 78), [(cx + 48, cy - 10), (cx + 24, cy - 22), (cx + 28, cy + 4)])
+        pygame.draw.ellipse(surface, (82, 188, 90), (cx - 28, cy - 26, 56, 54))
+        pygame.draw.circle(surface, (235, 64, 52), (cx - 9, cy - 4), 5)
+        pygame.draw.circle(surface, (235, 64, 52), (cx + 9, cy - 4), 5)
+        pygame.draw.line(surface, (35, 75, 40), (cx - 10, cy + 11), (cx + 10, cy + 11), 3)
+    elif enemy_name == "Skelton":
+        # 頭蓋骨・眼窩・あご・肋骨
+        pygame.draw.circle(surface, (226, 228, 235), (cx, cy - 16), 24)
+        pygame.draw.rect(surface, (226, 228, 235), (cx - 13, cy + 2, 26, 14), border_radius=4)
+        pygame.draw.circle(surface, (30, 34, 42), (cx - 9, cy - 17), 6)
+        pygame.draw.circle(surface, (30, 34, 42), (cx + 9, cy - 17), 6)
+        pygame.draw.polygon(surface, (30, 34, 42), [(cx, cy - 9), (cx - 4, cy - 2), (cx + 4, cy - 2)])
+        for r_y in [cy + 20, cy + 28, cy + 36]:
+            pygame.draw.rect(surface, (205, 210, 220), (cx - 18, r_y, 36, 5), border_radius=2)
+    elif enemy_name == "Golem":
+        # 岩の巨体・肩・コア
+        pygame.draw.rect(surface, (118, 126, 140), (cx - 38, cy - 24, 76, 66), border_radius=12)
+        pygame.draw.rect(surface, (98, 106, 120), (cx - 52, cy - 16, 16, 46), border_radius=6)
+        pygame.draw.rect(surface, (98, 106, 120), (cx + 36, cy - 16, 16, 46), border_radius=6)
+        pygame.draw.circle(surface, (245, 194, 66), (cx, cy + 6), 9)
+        pygame.draw.circle(surface, (255, 110, 80), (cx - 11, cy - 8), 4)
+        pygame.draw.circle(surface, (255, 110, 80), (cx + 11, cy - 8), 4)
+    else:
+        # Dragon: 翼・体・頭・角
+        pygame.draw.polygon(surface, (112, 48, 184), [(cx - 24, cy - 6), (cx - 72, cy - 42), (cx - 56, cy + 16)])
+        pygame.draw.polygon(surface, (112, 48, 184), [(cx + 24, cy - 6), (cx + 72, cy - 42), (cx + 56, cy + 16)])
+        pygame.draw.ellipse(surface, (148, 72, 228), (cx - 34, cy - 14, 68, 54))
+        pygame.draw.circle(surface, (168, 85, 247), (cx, cy - 24), 22)
+        pygame.draw.polygon(surface, (245, 194, 66), [(cx - 14, cy - 40), (cx - 22, cy - 58), (cx - 4, cy - 44)])
+        pygame.draw.polygon(surface, (245, 194, 66), [(cx + 14, cy - 40), (cx + 22, cy - 58), (cx + 4, cy - 44)])
+        pygame.draw.circle(surface, (255, 70, 70), (cx - 8, cy - 25), 5)
+        pygame.draw.circle(surface, (255, 70, 70), (cx + 8, cy - 25), 5)
+
+
 class GameApp:
 
     def __init__(self):
         pygame.init()
         pygame.font.init()
-        pygame.display.set_caption("トレジャーRPG - Pygame版 (v2)")
+        pygame.display.set_caption("トレジャーRPG - Pygame版")
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
 
@@ -199,6 +241,8 @@ class GameApp:
         self.battle_finished = False
         self.shop_message = ""
         self.last_error = ""
+        self.anim_tick = 0
+        self.shake_timer = 0
 
     def start_battle(self):
         self.max_hp = self.player.get_max_hp()
@@ -211,6 +255,7 @@ class GameApp:
         self.turn = 1
         self.battle_finished = False
         self.last_error = ""
+        self.shake_timer = 12
 
         if self.enemy.name == "Dragon":
             self.battle_logs = [
@@ -231,6 +276,7 @@ class GameApp:
         weapon = self.player.current_weapon
         enemy_action = random.choice(["attack", "roar"])
         turn_lines = [f"--- ターン {self.turn} ---"]
+        self.shake_timer = 14
 
         if action == "attack":
             if enemy_action == "attack":
@@ -265,7 +311,7 @@ class GameApp:
         else:
             self.turn += 1
 
-        self.battle_logs = (self.battle_logs + turn_lines)[-8:]
+        self.battle_logs = (self.battle_logs + turn_lines)[-6:]
 
     def draw_header_and_status(self):
         title = self.font_title.render("トレジャーRPG（目標: 99,999,999円）", True, ACCENT_GOLD)
@@ -343,42 +389,59 @@ class GameApp:
         enemy = self.enemy
         weapon = self.player.current_weapon
 
+        # 敵イラストエリア
+        sprite_box = pygame.Rect(60, 236, 220, 170)
+        pygame.draw.rect(self.screen, (22, 26, 34), sprite_box, border_radius=8)
+        pygame.draw.rect(self.screen, BORDER_COLOR, sprite_box, width=1, border_radius=8)
+
+        bob_y = int(math.sin(self.anim_tick * 0.08) * 4)
+        shake_x = int(math.sin(self.shake_timer * 1.4) * 8) if self.shake_timer > 0 else 0
+        draw_enemy_sprite(
+            self.screen,
+            enemy.name,
+            sprite_box.centerx,
+            sprite_box.centery + bob_y,
+            shake_x=shake_x,
+        )
+
+        # HPバーとステータス
         self.screen.blit(
             self.font_lg.render(
-                f"敵: {enemy.name}（通常攻撃力: {enemy.attack} / ターン {self.turn}）",
+                f"敵: {enemy.name}（攻撃力: {enemy.attack} / ターン {self.turn}）",
                 True,
                 BOSS_PURPLE if enemy.name == "Dragon" else TEXT_COLOR,
             ),
-            (60, 236),
+            (300, 238),
         )
-        draw_hp_bar(self.screen, (60, 270, 390, 32), enemy.hp, enemy.max_hp, self.font_sm, f"{enemy.name} ")
+        draw_hp_bar(self.screen, (300, 272, 580, 30), enemy.hp, enemy.max_hp, self.font_sm, f"{enemy.name} ")
 
-        self.screen.blit(self.font_lg.render("プレイヤー", True, TEXT_COLOR), (490, 236))
-        draw_hp_bar(self.screen, (490, 270, 390, 32), self.player.current_hp, self.max_hp, self.font_sm, "自分 ")
+        self.screen.blit(self.font_lg.render("プレイヤー", True, TEXT_COLOR), (300, 314))
+        draw_hp_bar(self.screen, (300, 348, 580, 30), self.player.current_hp, self.max_hp, self.font_sm, "自分 ")
 
-        log_panel = pygame.Rect(60, 316, 820, 188)
+        # 戦闘ログ
+        log_panel = pygame.Rect(60, 418, 820, 92)
         pygame.draw.rect(self.screen, (22, 26, 34), log_panel, border_radius=8)
         pygame.draw.rect(self.screen, BORDER_COLOR, log_panel, width=1, border_radius=8)
 
-        for idx, line in enumerate(self.battle_logs):
-            self.screen.blit(self.font_sm.render(str(line), True, TEXT_COLOR), (74, 326 + idx * 21))
+        for idx, line in enumerate(self.battle_logs[-4:]):
+            self.screen.blit(self.font_sm.render(str(line), True, TEXT_COLOR), (74, 426 + idx * 21))
 
         btn_atk = Button(
-            (60, 524, 260, 56),
+            (60, 526, 260, 56),
             f"1. 攻撃（{weapon['atk']}ダメ）",
             BTN_BLUE,
             BTN_BLUE_HOVER,
             enabled=not self.battle_finished,
         )
         btn_guard = Button(
-            (340, 524, 250, 56),
+            (340, 526, 250, 56),
             "2. たてでふせぐ",
             BTN_GREEN,
             BTN_GREEN_HOVER,
             enabled=not self.battle_finished,
         )
         btn_back = Button(
-            (610, 524, 270, 56),
+            (610, 526, 270, 56),
             "メニューへ戻る",
             BTN_GRAY,
             BTN_GRAY_HOVER,
@@ -448,6 +511,10 @@ class GameApp:
 
     def run(self):
         while True:
+            self.anim_tick += 1
+            if self.shake_timer > 0:
+                self.shake_timer -= 1
+
             mouse_pos = pygame.mouse.get_pos()
             events = pygame.event.get()
             for event in events:
