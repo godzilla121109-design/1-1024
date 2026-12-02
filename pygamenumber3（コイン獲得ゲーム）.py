@@ -1,6 +1,7 @@
-import pygame
-import sys
+import math
 import random
+import sys
+import pygame
 
 # Pygameの初期化
 pygame.init()
@@ -25,6 +26,8 @@ WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 RED = (255, 0, 0)
 DARK_RED = (160, 0, 0)
+BLUE = (50, 130, 255)
+DARK_BLUE = (25, 80, 190)
 ORANGE = (255, 100, 0)
 YELLOW = (255, 230, 80)
 GOLD = (255, 215, 0)
@@ -34,6 +37,77 @@ GREEN = (50, 220, 100)
 
 FIRE_INTERVAL = 120  # 2秒（60FPS × 2）
 TELEGRAPH_FRAMES = 30  # 発射前0.5秒間を予兆にする
+
+
+def draw_dragon_creature(surface, rect, color, is_telegraph, charge_ratio, anim_phase):
+    """楕円と多角形でドラゴンらしいシルエットと羽ばたきを描画する"""
+    x, y, w, h = rect.x, rect.y, rect.width, rect.height
+    wing_offset = int(math.sin(anim_phase) * 14)
+
+    # 尻尾（左側へ伸びる三角形）
+    tail_points = [
+        (x + 8, y + int(h * 0.55)),
+        (x - 16, y + int(h * 0.35) + wing_offset // 2),
+        (x + 6, y + int(h * 0.72)),
+    ]
+    pygame.draw.polygon(surface, DARK_RED if color == RED else color, tail_points)
+
+    # 背中側の翼（羽ばたきアニメ）
+    back_wing = [
+        (x + int(w * 0.45), y + int(h * 0.35)),
+        (x + int(w * 0.20), y - 12 + wing_offset),
+        (x + int(w * 0.65), y + int(h * 0.15) + wing_offset // 2),
+    ]
+    pygame.draw.polygon(surface, ORANGE if is_telegraph else color, back_wing)
+
+    # 胴体（楕円）
+    body_rect = pygame.Rect(x + 5, y + int(h * 0.25), int(w * 0.75), int(h * 0.55))
+    pygame.draw.ellipse(surface, color, body_rect)
+
+    # 頭部と角（右側を向く）
+    head_rect = pygame.Rect(x + int(w * 0.62), y + int(h * 0.15), int(w * 0.38), int(h * 0.42))
+    pygame.draw.ellipse(surface, color, head_rect)
+
+    horn_points = [
+        (x + int(w * 0.68), y + int(h * 0.18)),
+        (x + int(w * 0.52), y - 6),
+        (x + int(w * 0.78), y + int(h * 0.16)),
+    ]
+    pygame.draw.polygon(surface, GOLD, horn_points)
+
+    # 目（光る表現）
+    eye_pos = (x + int(w * 0.84), y + int(h * 0.32))
+    pygame.draw.circle(surface, YELLOW if is_telegraph else WHITE, eye_pos, 4)
+    pygame.draw.circle(surface, BLACK, eye_pos, 2)
+
+    # 手前側の翼（羽ばたきアニメ）
+    front_wing = [
+        (x + int(w * 0.35), y + int(h * 0.42)),
+        (x + int(w * 0.10), y + 8 - wing_offset),
+        (x + int(w * 0.55), y + int(h * 0.28) - wing_offset // 2),
+    ]
+    pygame.draw.polygon(surface, color, front_wing)
+    pygame.draw.polygon(surface, WHITE, front_wing, 1)
+
+    # 予兆中の口元チャージ演出
+    if is_telegraph:
+        charge_radius = max(4, int(16 * charge_ratio))
+        charge_pos = (rect.right + 6, rect.centery)
+        pygame.draw.circle(surface, YELLOW, charge_pos, charge_radius)
+        pygame.draw.circle(surface, ORANGE, charge_pos, charge_radius + 3, 2)
+
+
+def draw_player_with_hat(surface, player_rect):
+    """プレイヤー本体と頭上の青い三角形の帽子を描画する"""
+    pygame.draw.rect(surface, WHITE, player_rect)
+
+    hat_points = [
+        (player_rect.centerx, player_rect.top - 16),
+        (player_rect.left + 4, player_rect.top),
+        (player_rect.right - 4, player_rect.top),
+    ]
+    pygame.draw.polygon(surface, BLUE, hat_points)
+    pygame.draw.polygon(surface, DARK_BLUE, hat_points, 2)
 
 
 def reset_game():
@@ -55,6 +129,7 @@ def reset_game():
         "dragon_hp": 100,
         "dragon_damage": 25,
         "hit_flash_timer": 0,  # 被弾フラッシュ残りフレーム
+        "wing_phase": 0.0,     # 羽ばたきアニメーションの位相
         "fires": [],
         "fire_timer": 0,
         "arrows": [],
@@ -96,17 +171,18 @@ while True:
         dragon = game["dragon"]
         coin = game["coin"]
 
-        # 被弾フラッシュタイマーの減衰
+        # 羽ばたき位相と被弾フラッシュタイマーの更新
+        game["wing_phase"] += 0.22
         if game["hit_flash_timer"] > 0:
             game["hit_flash_timer"] -= 1
 
-        # プレイヤーのキー入力処理
+        # プレイヤーのキー入力処理（帽子の分を考慮して上端を制限）
         keys = pygame.key.get_pressed()
         if keys[pygame.K_LEFT] and player.left > 0:
             player.x -= game["speed"]
         if keys[pygame.K_RIGHT] and player.right < SCREEN_WIDTH:
             player.x += game["speed"]
-        if keys[pygame.K_UP] and player.top > 50:
+        if keys[pygame.K_UP] and player.top > 66:
             player.y -= game["speed"]
         if keys[pygame.K_DOWN] and player.bottom < SCREEN_HEIGHT:
             player.y += game["speed"]
@@ -181,10 +257,15 @@ while True:
     # --- ここから描画処理 ---
     screen.fill(BLACK)
 
-    # 予兆フェーズの判定（残りTELEGRAPH_FRAMES未満）
+    # 予兆フェーズの判定とチャージ率の計算
     is_telegraph = (
         game["state"] == "playing"
         and game["fire_timer"] >= FIRE_INTERVAL - TELEGRAPH_FRAMES
+    )
+    charge_ratio = (
+        (game["fire_timer"] - (FIRE_INTERVAL - TELEGRAPH_FRAMES)) / TELEGRAPH_FRAMES
+        if is_telegraph
+        else 0.0
     )
 
     # ドラゴンの描画位置（予兆中や被弾中はわずかに揺らす）
@@ -203,20 +284,17 @@ while True:
     else:
         current_dragon_color = RED
 
-    pygame.draw.rect(screen, current_dragon_color, draw_dragon)
+    draw_dragon_creature(
+        screen,
+        draw_dragon,
+        current_dragon_color,
+        is_telegraph,
+        charge_ratio,
+        game["wing_phase"],
+    )
 
-    # 予兆中の口元チャージ演出
-    if is_telegraph:
-        progress = (
-            game["fire_timer"] - (FIRE_INTERVAL - TELEGRAPH_FRAMES)
-        ) / TELEGRAPH_FRAMES
-        charge_radius = max(4, int(16 * progress))
-        charge_pos = (draw_dragon.right + 6, draw_dragon.centery)
-        pygame.draw.circle(screen, YELLOW, charge_pos, charge_radius)
-        pygame.draw.circle(screen, ORANGE, charge_pos, charge_radius + 3, 2)
-
-    # プレイヤー・コイン・炎・弓矢の描画
-    pygame.draw.rect(screen, WHITE, game["player"])
+    # プレイヤー（青い三角形の帽子つき）・コイン・炎・弓矢の描画
+    draw_player_with_hat(screen, game["player"])
     pygame.draw.rect(screen, GOLD, game["coin"])
 
     for fire in game["fires"]:
