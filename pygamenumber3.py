@@ -24,11 +24,16 @@ large_font = pygame.font.Font(None, 64)
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 RED = (255, 0, 0)
+DARK_RED = (160, 0, 0)
 ORANGE = (255, 100, 0)
+YELLOW = (255, 230, 80)
 GOLD = (255, 215, 0)
 CYAN = (0, 220, 255)
 GRAY = (80, 80, 80)
 GREEN = (50, 220, 100)
+
+FIRE_INTERVAL = 120  # 2秒（60FPS × 2）
+TELEGRAPH_FRAMES = 30  # 発射前0.5秒間を予兆にする
 
 
 def reset_game():
@@ -49,6 +54,7 @@ def reset_game():
         "dragon_max_hp": 100,
         "dragon_hp": 100,
         "dragon_damage": 25,
+        "hit_flash_timer": 0,  # 被弾フラッシュ残りフレーム
         "fires": [],
         "fire_timer": 0,
         "arrows": [],
@@ -90,6 +96,10 @@ while True:
         dragon = game["dragon"]
         coin = game["coin"]
 
+        # 被弾フラッシュタイマーの減衰
+        if game["hit_flash_timer"] > 0:
+            game["hit_flash_timer"] -= 1
+
         # プレイヤーのキー入力処理
         keys = pygame.key.get_pressed()
         if keys[pygame.K_LEFT] and player.left > 0:
@@ -110,9 +120,9 @@ while True:
             dragon.bottom = SCREEN_HEIGHT
             game["dragon_speed"] = -abs(game["dragon_speed"])
 
-        # 2秒おきに炎を発射する処理（60FPS × 2秒 = 120フレーム）
+        # 2秒おきに炎を発射する処理（発射直前は予兆フェーズ）
         game["fire_timer"] += 1
-        if game["fire_timer"] >= 120:
+        if game["fire_timer"] >= FIRE_INTERVAL:
             fire_rect = pygame.Rect(
                 dragon.right,
                 dragon.centery - 7,
@@ -128,6 +138,11 @@ while True:
             if arrow.colliderect(dragon):
                 game["dragon_hp"] = max(0, game["dragon_hp"] - game["dragon_damage"])
                 game["arrows"].remove(arrow)
+
+                # 被弾リアクション：白フラッシュ＋わずかなノックバック
+                game["hit_flash_timer"] = 8
+                dragon.x = max(10, dragon.x - 10)
+
                 if game["dragon_hp"] <= 0:
                     game["state"] = "victory"
                 continue
@@ -166,9 +181,42 @@ while True:
     # --- ここから描画処理 ---
     screen.fill(BLACK)
 
-    # 各オブジェクトの描画
+    # 予兆フェーズの判定（残りTELEGRAPH_FRAMES未満）
+    is_telegraph = (
+        game["state"] == "playing"
+        and game["fire_timer"] >= FIRE_INTERVAL - TELEGRAPH_FRAMES
+    )
+
+    # ドラゴンの描画位置（予兆中や被弾中はわずかに揺らす）
+    draw_dragon = game["dragon"].copy()
+    if is_telegraph:
+        draw_dragon.x += random.randint(-2, 2)
+        draw_dragon.y += random.randint(-2, 2)
+    elif game["hit_flash_timer"] > 0:
+        draw_dragon.x += random.randint(-3, 3)
+
+    # ドラゴンの色決定（被弾中は白、予兆中は明滅、通常は赤）
+    if game["hit_flash_timer"] > 0:
+        current_dragon_color = WHITE
+    elif is_telegraph:
+        current_dragon_color = ORANGE if (game["fire_timer"] // 3) % 2 == 0 else RED
+    else:
+        current_dragon_color = RED
+
+    pygame.draw.rect(screen, current_dragon_color, draw_dragon)
+
+    # 予兆中の口元チャージ演出
+    if is_telegraph:
+        progress = (
+            game["fire_timer"] - (FIRE_INTERVAL - TELEGRAPH_FRAMES)
+        ) / TELEGRAPH_FRAMES
+        charge_radius = max(4, int(16 * progress))
+        charge_pos = (draw_dragon.right + 6, draw_dragon.centery)
+        pygame.draw.circle(screen, YELLOW, charge_pos, charge_radius)
+        pygame.draw.circle(screen, ORANGE, charge_pos, charge_radius + 3, 2)
+
+    # プレイヤー・コイン・炎・弓矢の描画
     pygame.draw.rect(screen, WHITE, game["player"])
-    pygame.draw.rect(screen, RED, game["dragon"])
     pygame.draw.rect(screen, GOLD, game["coin"])
 
     for fire in game["fires"]:
